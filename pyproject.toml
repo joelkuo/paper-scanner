@@ -1,0 +1,41 @@
+[project]
+name = "paperscan"
+version = "0.1.0"
+description = "Pre-check scanner for research papers: flags statistical, image, raw-data and context anomalies"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.5.5",
+    "pillow>=13.0.0",
+    "pypdfium2>=5.15.2",
+    "scipy>=1.18.1",
+]
+
+[project.scripts]
+paperscan = "paperscan.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.12.21,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv]
+# Supply-chain guard: only resolve package versions published before this date.
+exclude-newer = "2026-12-21T00:00:00Z"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = ["local_data: needs the private Test/ folder or a built stream index"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]

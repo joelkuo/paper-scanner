@@ -221,3 +221,13 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ---- paper-scanner ----
+# Papers, supplements and verdicts are copyrighted or sensitive: never commit them.
+Test/
+papers/
+verdict*
+# Scan outputs name specific papers and unverified findings: keep them local.
+runs/
+# Downloaded benchmark data
+bench/data/
