@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from . import __version__
-from .checks import context, prng_check, spreadsheet
+from .checks import context, integrity_tool, prng_check, spreadsheet
 from .findings import Coverage, Finding, load_findings, save_json
 from .intake.pdf import PdfDoc, read_pdf
 from .intake.tables import SPREADSHEET_SUFFIXES, numeric_series, read_workbook
@@ -17,9 +17,9 @@ from .report import effective, numbered, overall, render_html, render_markdown
 
 # Checks that are planned but do not exist yet. Listing them keeps a clean report honest.
 PLANNED = [
-    ("stats.recompute", "Recomputed p-values, impossible means and percentages", "milestone 2"),
+    ("stats.recompute", "Recomputed p-values, impossible means and percentages", "own check: milestone 2; paper-integrity covers part of it"),
     ("stats.digits", "Digit patterns and repeated numbers in tables and charts", "milestone 2"),
-    ("figures.duplication", "Duplicated, overlapping or cloned image panels; spliced blots", "milestone 3"),
+    ("figures.duplication", "Duplicated, overlapping or cloned image panels; spliced blots", "own check: milestone 3; paper-integrity covers part of it"),
     ("rawdata.recompute", "Reported statistics recomputed from the raw data", "milestone 4"),
     ("references.status", "Cited papers that are retracted or do not exist", "milestone 1, next step"),
     ("field.biology_pharmacy", "Biology and pharmacy checks (reagent sequences, cell lines, band sizes, pharmacokinetics)", "milestone 5"),
@@ -59,7 +59,7 @@ def link_precision_breaks(prng_findings: list[Finding], sheet_findings: list[Fin
 
 def is_verdict(path: Path) -> bool:
     """Verdict files hold the known answer for a test paper and must never be read by a scan."""
-    return any(part.lower().startswith("verdict") for part in path.parts)
+    return any(part.lower().startswith(("verdict", "recipe")) for part in path.parts)
 
 
 def paper_files(source: Path) -> list[Path]:
@@ -98,7 +98,8 @@ def write_reports(run_dir: Path, scan: dict, findings: list[Finding], coverage: 
     (run_dir / "report.html").write_text(render_html(scan, findings, coverage))
 
 
-def scan_paper(source: str | Path, out_root: str | Path = "runs", offline: bool = False, profile: str = "standard", log=print) -> dict:
+def scan_paper(source: str | Path, out_root: str | Path = "runs", offline: bool = False, profile: str = "standard", log=print,
+               integrity: bool = True) -> dict:
     source = Path(source)
     if not source.exists():
         raise FileNotFoundError(source)
@@ -106,7 +107,7 @@ def scan_paper(source: str | Path, out_root: str | Path = "runs", offline: bool 
     files = paper_files(source)
     pdf_paths = [p for p in files if p.suffix.lower() == ".pdf"]
     sheet_paths = [p for p in files if p.suffix.lower() in SPREADSHEET_SUFFIXES]
-    other = [p for p in files if p not in pdf_paths and p not in sheet_paths]
+    other = [p for p in files if p not in pdf_paths and p not in sheet_paths and p.name != "supplements.json"]
 
     # identity first, so the run folder can be named after the DOI
     pdfs = [read_pdf(p) for p in pdf_paths]
@@ -148,16 +149,26 @@ def scan_paper(source: str | Path, out_root: str | Path = "runs", offline: bool 
         file_rows.append({"file": info["file"], "kind": "spreadsheet", "details": details})
     for p in other:
         file_rows.append({"file": p.name, "kind": "not read", "details": f"file type {p.suffix or '(none)'} is not supported yet"})
+    manifest = next((p for p in files if p.name == "supplements.json"), None)
+    if manifest:  # supplementary files that exist at the publisher but were not downloaded (videos, very large files)
+        for entry in json.loads(manifest.read_text()).get("files", []):
+            if not entry.get("saved") and "article plus supplement" not in entry.get("note", ""):
+                file_rows.append({"file": entry["name"], "kind": "not downloaded", "details": entry.get("note", "")})
 
     prng_findings, prng_cov = prng_check.run(series, index, [wb.path.name for wb in workbooks if wb.error])
     link_precision_breaks(prng_findings, sheet_findings)
     findings += prng_findings + sheet_findings
     coverage += prng_cov + sheet_cov
+    if integrity:
+        ext_findings, ext_cov = integrity_tool.run(files, run_dir)
+    else:
+        ext_findings, ext_cov = [], [Coverage("paper-integrity", "Images, statistics, reagents and text checks by paper-integrity", "could not run", "switched off (--no-integrity)")]
+    findings += ext_findings
 
     info, ctx_findings, ctx_cov = context.run(doi, main.title if main else None, run_dir, offline)
     findings += ctx_findings
     coverage += ctx_cov
-    coverage += [reviewer_coverage(run_dir)] + [Coverage(check, label, "not built yet", note) for check, label, note in PLANNED]
+    coverage += ext_cov + [reviewer_coverage(run_dir)] + [Coverage(check, label, "not built yet", note) for check, label, note in PLANNED]
 
     paper = {
         "id": paper_id, "doi": doi, "title": info.get("title") or (main.title if main else None), "journal": info.get("journal"),
@@ -183,7 +194,7 @@ def rerender(run_dir: str | Path) -> dict:
     run_dir = Path(run_dir)
     scan = json.loads((run_dir / "scan.json").read_text())
     coverage = [reviewer_coverage(run_dir) if c["check"] == "reviewer.reading" else Coverage(**c) for c in scan.pop("coverage")]
-    findings = [f for f in load_findings(run_dir / "findings.json") if f.source == "machine"]
+    findings = [f for f in load_findings(run_dir / "findings.json") if f.source != "agent"]
     for f in findings:
         f.review = {}
     findings = apply_agent_input(run_dir, findings)
@@ -192,14 +203,15 @@ def rerender(run_dir: str | Path) -> dict:
     return {"run_dir": str(run_dir), "headline": headline, "text": text}
 
 
-def scan_batch(folder: str | Path, out_root: str | Path = "runs", offline: bool = False, profile: str = "standard", log=print) -> Path:
+def scan_batch(folder: str | Path, out_root: str | Path = "runs", offline: bool = False, profile: str = "standard", log=print,
+               integrity: bool = True) -> Path:
     """Scan every paper in a folder: each sub-folder is one paper, each loose PDF is one paper."""
     folder = Path(folder)
     units = sorted(p for p in folder.iterdir() if not p.name.startswith(".") and not is_verdict(Path(p.name)) and (p.is_dir() or p.suffix.lower() == ".pdf"))
     rows = []
     for unit in units:
         try:
-            s = scan_paper(unit, out_root, offline, profile, log)
+            s = scan_paper(unit, out_root, offline, profile, log, integrity)
             c = s["counts"]
             rows.append([unit.name, s["paper"]["doc_type"], s["headline"], c["critical"], c["medium"], c["mild"], f"{s['run_dir']}/report.md"])
         except Exception as exc:  # one unreadable paper must not stop the batch

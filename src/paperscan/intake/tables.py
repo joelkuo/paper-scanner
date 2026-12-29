@@ -17,6 +17,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import numpy as np
+import xlrd
 
 _NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 _REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
@@ -24,7 +25,7 @@ _PKG_REL = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 _CELL_REF = re.compile(r"^([A-Z]+)(\d+)$")
 _NUMERIC_TEXT = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$")
 
-SPREADSHEET_SUFFIXES = {".xlsx", ".xlsm", ".csv", ".tsv"}
+SPREADSHEET_SUFFIXES = {".xlsx", ".xlsm", ".xls", ".csv", ".tsv"}
 
 
 def col_letter(col: int) -> str:
@@ -265,14 +266,35 @@ def _read_delimited(path: Path) -> Workbook:
     return wb
 
 
+def _read_xls(path: Path) -> Workbook:
+    """Excel 97-2003 files. Numbers are stored as binary doubles, so their shortest exact text is used
+    as the stored text. Formulas cannot be read from this format with xlrd."""
+    book = xlrd.open_workbook(str(path))
+    wb = Workbook(path=path, kind="xls")
+    for sh in book.sheets():
+        sheet = Sheet(name=sh.name, state="visible" if sh.visibility == 0 else "hidden")
+        for r in range(sh.nrows):
+            for c in range(sh.ncols):
+                kind, value = sh.cell_type(r, c), sh.cell_value(r, c)
+                if kind == xlrd.XL_CELL_NUMBER:
+                    sheet.cells[(r + 1, c + 1)] = Cell(row=r + 1, col=c + 1, raw=repr(float(value)), value=float(value))
+                elif kind == xlrd.XL_CELL_TEXT and str(value).strip():
+                    sheet.cells[(r + 1, c + 1)] = Cell(row=r + 1, col=c + 1, text=str(value).strip())
+        wb.sheets.append(sheet)
+    wb.meta.update(last_modified_by=book.user_name or None, formulas_readable=False)
+    return wb
+
+
 def read_workbook(path: str | Path) -> Workbook:
     path = Path(path)
     try:
         if path.suffix.lower() in (".xlsx", ".xlsm"):
             return _read_xlsx(path)
+        if path.suffix.lower() == ".xls":
+            return _read_xls(path)
         if path.suffix.lower() in (".csv", ".tsv"):
             return _read_delimited(path)
-    except (zipfile.BadZipFile, ET.ParseError, KeyError, OSError, ValueError) as exc:
+    except (zipfile.BadZipFile, ET.ParseError, KeyError, OSError, ValueError, xlrd.XLRDError) as exc:
         return Workbook(path=path, kind=path.suffix.lstrip(".").lower(), error=f"{type(exc).__name__}: {exc}")
     return Workbook(path=path, kind=path.suffix.lstrip(".").lower(), error="unsupported file type")
 

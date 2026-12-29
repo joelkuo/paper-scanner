@@ -19,6 +19,7 @@ def _paper_folder(tmp_path):
     methods = ["Research article about biofilms. doi:10.5555/test.123", "Materials and methods", "Figure 1 shows the result."]
     write_pdf(folder / "article.pdf", methods, pages=6)
     (folder / "verdict_paper1.txt").write_text("the answer")
+    (folder / "Recipe · Journal 2019, doi_10.5555_test.123.pdf").write_text("the answer, as a saved web page")
     (folder / "notes.docx").write_text("x")
     return folder
 
@@ -61,10 +62,15 @@ def test_scan_writes_report_and_merges_reviewer_input(tmp_path, tiny_index, monk
     (run / "agent_findings.json").write_text(json.dumps([{
         "key": "agent:n", "check": "agent.claims", "category": "claims", "severity": "mild", "confidence": "low", "source": "agent",
         "title": "Sample size differs between text and table", "where": ["page 2"], "summary": "n = 5 vs n = 6."}]))
+    stored = json.loads((run / "findings.json").read_text())  # a finding from the external tool must survive a re-render
+    stored.append({"key": "integrity:statistics:article.pdf:1", "check": "paper-integrity.statistics", "category": "statistics", "severity": "medium",
+                   "confidence": "low", "title": "Reported p-value differs from the test statistic", "where": ["article.pdf, page 2"],
+                   "summary": "t(28) = 2.10, p < 0.001", "source": "paper-integrity"})
+    (run / "findings.json").write_text(json.dumps(stored))
     assert rerender(run)["headline"] == "SOME CONCERN"
     report = (run / "report.md").read_text()
     assert "MED-1" in report and "machine rated it critical/high" in report and "Sample size differs" in report
-    assert "reviewer pass recorded" in report
+    assert "reviewer pass recorded" in report and "found by paper-integrity" in report
 
 
 def test_batch_treats_loose_pdfs_and_subfolders_as_papers(tmp_path, tiny_index, monkeypatch):

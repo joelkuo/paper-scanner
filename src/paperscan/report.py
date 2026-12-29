@@ -34,12 +34,18 @@ def numbered(findings: list[Finding]) -> list[tuple[str, Finding]]:
 
 def overall(findings: list[Finding], coverage: list[Coverage]) -> tuple[str, str]:
     sevs = [effective(f)[0] for f in findings]
-    worst = min(sevs, key=_ORDER.get) if sevs else None
     n = {s: sevs.count(s) for s in _ORDER}
     text = f"{n['critical']} critical, {n['medium']} medium and {n['mild']} mild finding{'s' if len(sevs) != 1 else ''}."
-    drivers = [f.title for _, f in numbered(findings) if effective(f)[0] == worst][:2] if worst else []
+    # The headline follows the worst finding, but a low-confidence finding counts one level lower:
+    # a recall-first scan raises many weak flags, and they should not all read as high concern.
+    weight = lambda f: min(2, _ORDER[effective(f)[0]] + (effective(f)[1] == "low"))  # noqa: E731
+    top = min((weight(f) for f in findings), default=None)
+    worst = None if top is None else list(_ORDER)[top]
+    drivers = [f.title for _, f in numbered(findings) if weight(f) == top][:2]
     if drivers:
         text += " Main driver: " + "; ".join(drivers) + "."
+    if any(effective(f)[1] == "low" and _ORDER[effective(f)[0]] < top for f in findings):
+        text += " Low-confidence findings count one level lower in this headline."
     ran = sum(1 for c in coverage if c.status == "ran")
     text += f" {ran} of {len(coverage)} checks ran; the Coverage table lists what was not checked."
     if worst is None and ran == 0:
@@ -168,7 +174,7 @@ def render_html(scan: dict, findings: list[Finding], coverage: list[Coverage]) -
     paper = scan["paper"]
     headline, text = overall(findings, coverage)
     ranked = numbered(findings)
-    worst = effective(ranked[0][1])[0] if ranked else "mild"
+    worst = {"HIGH CONCERN": "critical", "SOME CONCERN": "medium"}.get(headline, "mild")
     out = [f"<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Scan report: {_h(paper.get('title') or paper['id'])}</title><style>{_CSS}</style></head><body>",
            f"<h1>Scan report: {_h(paper.get('title') or paper['id'])}</h1><ul>"]
     ident = " · ".join(str(v) for v in [paper.get("journal"), paper.get("year")] if v)

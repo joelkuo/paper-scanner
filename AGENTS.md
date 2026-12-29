@@ -13,7 +13,8 @@ Run everything from the repository root with `uv` (Python 3.12, dependencies in 
 | Tests | `uv run pytest` |
 | Lint | `uv run ruff check src tests bench` |
 | Build the random-number stream index (once; under a minute, 1.3 GB in `~/.cache/paperscan`) | `uv run paperscan index build` |
-| Scan one paper folder or PDF | `uv run paperscan scan Test/Test1` (add `--offline` for no lookups) |
+| Fetch a paper's supplementary files next to its PDF | `uv run paperscan fetch papers/<folder>` (Elsevier / Cell Press, open-access PMC) |
+| Scan one paper folder or PDF | `uv run paperscan scan Test/Test1` (add `--offline` for no lookups, `--no-integrity` to skip paper-integrity) |
 | Scan every paper in a folder | `uv run paperscan batch "Test/Test2/Cell Press_20261228"` |
 | Rebuild a report after adding agent findings | `uv run paperscan report runs/<paper-id>` |
 | Recall benchmark on public cases | `uv run python bench/blacklight.py --n 40` |
@@ -25,6 +26,7 @@ Add dependencies with `uv add <name>`; `[tool.uv] exclude-newer` in `pyproject.t
 - `src/paperscan/intake/`: reading PDFs and spreadsheets (stored text of every number is kept).
 - `src/paperscan/prng/`: random-number streams of NumPy, MATLAB, R and Python, the stream index and the matcher.
 - `src/paperscan/checks/`: one module per check family; each returns findings and coverage entries.
+  `integrity_tool.py` runs paper-integrity as a separate program and converts its report.
 - `src/paperscan/findings.py`, `report.py`, `scan.py`, `cli.py`: finding format, report, orchestration, CLI.
 - `tests/`: every check has a planted-flaw test and a clean twin that must stay quiet.
 - `bench/`: recall benchmarks on public known cases; downloads go to `bench/data/` (ignored by git).
@@ -50,5 +52,13 @@ Add dependencies with `uv add <name>`; `[tool.uv] exclude-newer` in `pyproject.t
   - author manuscripts in PMC: text and XML only; the PMC site itself answers scripts with a browser check.
 - A blind test stays blind only if the scan runs with `--offline` (no retraction or PubPeer lookups) and nobody
   searches the benchmark lists in `bench/data/` for the paper.
-- `paper-integrity` (AGPL) may be run as a separate program for a second opinion (sealed container: no network,
-  read-only mounts, non-root). Do not import or copy its code into this repository.
+- `paper-integrity` (AGPL, https://github.com/mikaelhelias/paper-integrity) supplies the image, statistics, reagent and
+  text checks until our own exist. Every scan runs it as a separate program in a container (no network, read-only
+  mounts, non-root) and reads its JSON report. Do not import or copy its code into this repository: the repository
+  is public, and that would put the whole scanner under the AGPL.
+  - Install: unpack the repository into `~/.local/share/paperscan/paper-integrity/src`, then
+    `uv pip install --target ~/.local/share/paperscan/paper-integrity/deps --python 3.12 pymupdf numpy opencv-python-headless`;
+    the container image is `python:3.12-slim`. `PAPERSCAN_INTEGRITY_HOME` moves the folder, `PAPERSCAN_INTEGRITY=off` disables it.
+  - Its weak image matches are often the same sample at two time points or zoom levels: look at the picture in
+    `runs/<id>/evidence/` before judging.
+- Files or folders named `verdict*` or `Recipe*` (saved Blacklight pages) are answer keys; scans skip both.

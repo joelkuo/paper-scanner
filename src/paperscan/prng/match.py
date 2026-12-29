@@ -63,6 +63,17 @@ class Match:
         return self.offset, self.offset + self.n_span - 1
 
     @property
+    def spread_fraction(self) -> float | None:
+        """c when the values are a (1 + c z) with a round c: a spread set as a percentage of the centre."""
+        if not self.nice or self.transform != "identity" or self.nice[0] == 0:
+            return None
+        c = self.nice[1] / self.nice[0]
+        digits = lambda v: len(f"{abs(v):.12g}".replace(".", "").strip("0"))  # noqa: E731
+        # only when the fraction is the simpler number: 11.48 = 0.4 x 28.7, but not 2 = 0.04 x 50
+        simpler = digits(self.nice[1]) > digits(round(c, 2))
+        return round(c, 2) if simpler and abs(c - round(c, 2)) <= 1e-4 and 0.01 <= abs(round(c, 2)) <= 2 else None
+
+    @property
     def cell_range(self) -> str:
         return self.series.ref(self.start, self.end)
 
@@ -77,6 +88,9 @@ class Match:
         core = f"{fmt(a)} {'-' if b < 0 else '+'} {fmt(abs(b))} {sym}"
         if self.transform == "log":
             core = f"exp({core})"
+        if self.spread_fraction is not None:
+            c = self.spread_fraction
+            core = f"{fmt(a)} (1 {'-' if c < 0 else '+'} {abs(c):g} {sym})"
         if self.hidden_step and not self.drift:
             return f"value ≈ {core}, rounded to multiples of {self.hidden_step:.6g} (values were rounded before a later conversion)"
         if self.drift:

@@ -33,6 +33,7 @@ def test_numpy_seed_42_at_full_precision(tiny_index):
     m = matches[0]
     assert (m.family, m.seed, m.offset, m.start, m.end) == ("numpy_legacy_normal", 42, 0, 0, 14)
     assert m.n_match == 15 and m.misses == [] and m.nice == (3.58, 0.25) and m.log10_p < -100
+    assert m.spread_fraction is None and m.formula() == "value = 3.58 + 0.25 z"
     assert m.cell_range == "B2:B16" and "np.random.seed(42)" in m.code()
     assert stats["windows"] == 22 and stats["windows_tested"] == 22  # identity and log transform
 
@@ -184,6 +185,6 @@ def test_values_rounded_to_significant_figures(tiny_index):
     assert len(matches) == 1
     m = matches[0]
     assert (m.family, m.seed, m.draws, m.n_match, m.nice, m.sig_figs) == ("matlab_randn", 0, (1100, 1111), 12, (28.7, 11.48), 4)
-    assert m.formula() == "value = 28.7 + 11.48 z, rounded to 4 significant figures"
+    assert m.spread_fraction == 0.4 and m.formula() == "value = 28.7 (1 + 0.4 z), rounded to 4 significant figures"
     assert "round(28.7 + 11.48 * randn(12, 1), 4, 'significant')" in m.code()
     assert {r["decimals"] for r in m.rows} == set(dec.tolist())

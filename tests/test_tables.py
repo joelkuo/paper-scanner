@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 
 from paperscan.intake.tables import cell_name, col_number, decimals_of, numeric_series, read_workbook
@@ -59,3 +61,12 @@ def test_unreadable_file_reports_an_error(tmp_path):
     p = tmp_path / "bad.xlsx"
     p.write_bytes(b"not a zip")
     assert read_workbook(p).error
+
+
+def test_old_excel_format_is_read():
+    wb = read_workbook(Path(__file__).parent / "data" / "tiny.xls")
+    assert wb.error is None and [(s.name, s.state) for s in wb.sheets] == [("Fig 2B", "visible"), ("old", "hidden")]
+    sheet = wb.sheets[0]
+    assert sheet.cells[(1, 2)].text == "Latency (ms)" and (sheet.cells[(4, 2)].raw, sheet.cells[(5, 2)].raw) == ("9.072", "153.7")
+    series = [s for s in numeric_series(wb) if s.orient == "column"]
+    assert len(series) == 1 and series[0].header == "Latency (ms)" and series[0].decimals.tolist() == [1, 2, 3, 1, 1, 2, 2, 2]

@@ -73,6 +73,9 @@ def run(series: list[Series], index: StreamIndex | None, unreadable: list[str]) 
             parts.append("Some values store many decimals but are whole multiples of a coarser step, as if rounded before a unit conversion; they were compared at that step.")
         if any(m.drift for m in runs):
             parts.append("In some runs the constant drifts slowly along the column, as when generated noise is added to a trend.")
+        fractions = sorted({abs(m.spread_fraction) for m in runs if m.spread_fraction is not None})
+        if fractions:
+            parts.append(f"The spread is a round fraction of the centre ({', '.join(f'{c:.0%}' for c in fractions)}), as when a script sets the standard deviation as a percentage of the mean.")
         if any(m.sig_figs for m in runs):
             parts.append("The stored values are the generator values rounded to a fixed number of significant figures.")
         evidence = [

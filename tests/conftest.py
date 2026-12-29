@@ -9,3 +9,9 @@ def tiny_index(tmp_path_factory) -> StreamIndex:
     root = tmp_path_factory.mktemp("paperscan-cache")
     build_index("tiny", root=root, log=lambda *_: None)
     return StreamIndex("tiny", root=root)
+
+
+@pytest.fixture(autouse=True)
+def no_external_tools(monkeypatch):
+    """Tests never start paper-integrity (a container); its adapter is tested on recorded output."""
+    monkeypatch.setenv("PAPERSCAN_INTEGRITY", "off")

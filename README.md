@@ -18,7 +18,8 @@ uv run paperscan index build        # once: random-number stream index, 1.3 GB i
 uv run paperscan scan path/to/paper-folder
 ```
 
-A paper folder holds the PDF plus any supplementary or raw-data files (xlsx, csv). The report is
+A paper folder holds the PDF plus any supplementary or raw-data files (xlsx, csv);
+`uv run paperscan fetch path/to/paper-folder` downloads them for Elsevier / Cell Press and open-access papers. The report is
 written to `runs/<paper-id>/report.html` (and `report.md`). In Devin, `/scan-paper path/to/paper-folder`
 does the same and adds the reading pass.
 
@@ -29,9 +30,9 @@ does the same and adds the reading pass.
 | Raw data that reproduces a seeded random-number generator (NumPy, MATLAB, R, Python) | built |
 | Random-number formulas, other formulas, hidden sheets and precision changes in spreadsheets | built |
 | Retraction, correction or expression of concern on record; PubPeer thread | built |
+| Duplicated images, edited blot backgrounds, test statistics against p-values, reagent sequences, cell lines, leftover text | through [paper-integrity](https://github.com/mikaelhelias/paper-integrity), run as a separate program |
 | Claims against tables, figures and legends | by the reviewing agent |
-| Recomputed statistics, digit patterns, repeated numbers | planned |
-| Duplicated or cloned image panels, spliced blots | planned |
+| Digit patterns, repeated numbers, impossible means | planned |
 | Statistics recomputed from raw data; references; biology and pharmacy checks | planned |
 
 Every report ends with a coverage table that says which checks ran on that paper and which did not.
