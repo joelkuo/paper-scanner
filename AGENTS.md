@@ -43,3 +43,12 @@ Add dependencies with `uv add <name>`; `[tool.uv] exclude-newer` in `pyproject.t
   `api.tavily.com` still works, so Tavily is called through its API. Most publisher sites refuse scripted
   downloads; Europe PMC, the PMC open-data bucket (lists and serves all files of an open-access paper),
   Crossref and OpenAlex work.
+- Where supplementary files can be fetched by script:
+  - open-access papers: list `https://pmc-oa-opendata.s3.amazonaws.com/?list-type=2&prefix=PMC<id>.1/` (all files);
+  - Elsevier / Cell Press: `https://ars.els-cdn.com/content/image/1-s2.0-<PII>-mmc<N>.<ext>`, with the PII from
+    Crossref `alternative-id` (try N = 1..8 and pdf/xlsx/zip);
+  - author manuscripts in PMC: text and XML only; the PMC site itself answers scripts with a browser check.
+- A blind test stays blind only if the scan runs with `--offline` (no retraction or PubPeer lookups) and nobody
+  searches the benchmark lists in `bench/data/` for the paper.
+- `paper-integrity` (AGPL) may be run as a separate program for a second opinion (sealed container: no network,
+  read-only mounts, non-root). Do not import or copy its code into this repository.

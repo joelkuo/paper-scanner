@@ -172,3 +172,18 @@ def test_hidden_step_is_found_only_when_it_exists():
     assert hidden_step(np.round(unrelated_normals(40) * 200) * 0.05 / 60, dec) == pytest.approx(0.05 / 60)
     assert hidden_step(unrelated_normals(40), dec) == 0.0  # full-precision numbers have no step
     assert hidden_step(np.round(unrelated_normals(40), 2), np.full(40, 2)) == 0.0  # plain decimals are not hidden
+
+
+def test_values_rounded_to_significant_figures(tiny_index):
+    # like an instrument export with four significant figures: 9.072, 22.7, 135.4
+    z = g.matlab_randn(0, 1200)[1100:1112]
+    x = np.array([float(f"{v:.4g}") for v in 28.7 * (1 + 0.4 * z)])
+    dec = np.array([len(repr(float(v)).split(".")[1]) for v in x])
+    assert dec.min() < dec.max()  # the decimals differ from value to value
+    matches, _ = find_matches([series(x, dec)], tiny_index)
+    assert len(matches) == 1
+    m = matches[0]
+    assert (m.family, m.seed, m.draws, m.n_match, m.nice, m.sig_figs) == ("matlab_randn", 0, (1100, 1111), 12, (28.7, 11.48), 4)
+    assert m.formula() == "value = 28.7 + 11.48 z, rounded to 4 significant figures"
+    assert "round(28.7 + 11.48 * randn(12, 1), 4, 'significant')" in m.code()
+    assert {r["decimals"] for r in m.rows} == set(dec.tolist())

@@ -52,6 +52,7 @@ class Match:
     log10_local: float = 0.0  # chance of the run on its own stream only
     joint: bool = False  # accepted because several runs follow the same stream, not on its own
     hidden_step: float = 0.0  # > 0 when the values are whole multiples of this step despite many stored decimals
+    sig_figs: int = 0  # > 0 when the values are rounded to this many significant figures rather than to fixed decimals
 
     @property
     def n_span(self) -> int:
@@ -80,6 +81,8 @@ class Match:
             return f"value ≈ {core}, rounded to multiples of {self.hidden_step:.6g} (values were rounded before a later conversion)"
         if self.drift:
             return f"value ≈ {core}, with the constant drifting from {self.drift[0]:.8g} to {self.drift[1]:.8g} along the run"
+        if self.nice and self.sig_figs:
+            return f"value = {core}, rounded to {self.sig_figs} significant figures"
         if self.nice and self.decimals < 12:
             return f"value = round({core}, {self.decimals})"
         return f"value {'=' if self.nice else '≈'} {core}"
@@ -93,21 +96,32 @@ class Match:
             expr = f"exp({expr})"
         dec = self.decimals if self.decimals < 12 else None
         fam, s = self.family, self.seed
+
+        def rounded(body: str, lang: str) -> str:
+            if self.sig_figs:
+                n_sig = self.sig_figs
+                return {"matlab": f"round({body}, {n_sig}, 'significant')", "r": f"signif({body}, {n_sig})",
+                        "python": f"float(format({body}, '.{n_sig}g'))",
+                        "numpy": f"np.array([float(format(v, '.{n_sig}g')) for v in {body}])"}[lang]
+            if dec is None:
+                return body
+            return f"{'np.round' if lang == 'numpy' else 'round'}({body}, {dec})"
+
         if fam in ("matlab_randn", "mt_uniform") and (fam == "matlab_randn" or s == 5489):
             fn = "randn" if fam == "matlab_randn" else "rand"
             seed_line = "rng default" if s in (0, 5489) else f"rng({s})"
             body = expr.format(z=f"{fn}({n}, 1)")
             skip = f"{fn}({off}, 1);   % {off} earlier draws\n" if off else ""
-            return f"{seed_line}\n{skip}x = {f'round({body}, {dec})' if dec is not None else body};"
+            return f"{seed_line}\n{skip}x = {rounded(body, 'matlab')};"
         if fam.startswith("r_"):
             fn = "rnorm" if fam == "r_rnorm" else "runif"
             body = expr.format(z=f"z[{off + 1}:{off + n}]")
-            return f"set.seed({s})\nz <- {fn}({off + n})\nx <- {f'round({body}, {dec})' if dec is not None else body}"
+            return f"set.seed({s})\nz <- {fn}({off + n})\nx <- {rounded(body, 'r')}"
         if fam.startswith("python_"):
             fn = "random.gauss(0, 1)" if fam == "python_gauss" else "random.random()"
             body = expr.format(z="v")
             return (f"import random, math\nrandom.seed({s})\nz = [{fn} for _ in range({off + n})]\n"
-                    f"x = [{f'round({body}, {dec})' if dec is not None else body} for v in z[{off}:]]").replace("exp(", "math.exp(")
+                    f"x = [{rounded(body, 'python')} for v in z[{off}:]]").replace("exp(", "math.exp(")
         call = {
             "numpy_legacy_normal": f"np.random.seed({s}); z = np.random.randn({off + n})",
             "numpy_legacy_normal_after_uniform": f"np.random.seed({s}); np.random.rand(); z = np.random.randn({off + n})",
@@ -116,7 +130,7 @@ class Match:
             "numpy_pcg64_uniform": f"z = np.random.default_rng({s}).random({off + n})",
         }[fam]
         body = expr.format(z=f"z[{off}:]").replace("exp(", "np.exp(")
-        return f"import numpy as np\n{call}\nx = {f'np.round({body}, {dec})' if dec is not None else body}"
+        return f"import numpy as np\n{call}\nx = {rounded(body, 'numpy')}"
 
 
 # ---------------------------------------------------------------- lookup
@@ -309,7 +323,7 @@ def _merge_pieces(pieces: list[Match]) -> Match:
         log10_p=min(m.log10_p for m in pieces), nice=main.nice if same else None, decimals=main.decimals,
         residual_units=max(m.residual_units for m in pieces), rows=[rows[k] for k in sorted(rows)],
         drift=None if same else (min(a_values), max(a_values)),
-        log10_local=min(m.log10_local for m in pieces), hidden_step=main.hidden_step,
+        log10_local=min(m.log10_local for m in pieces), hidden_step=main.hidden_step, sig_figs=main.sig_figs if same else 0,
     )
 
 
@@ -364,9 +378,19 @@ class _Job:
                       decimals=int(np.bincount(series.decimals[sel]).argmax()), **r)
         match.rows = [
             {"k": int(k), "cell": series.ref(int(k), int(k)).split(" ")[0], "stored": float(series.values[k]),
-             "generated": float(pv), "draw": int(match.offset + (k - match.start)), "exact": bool(ex)}
+             "generated": float(pv), "draw": int(match.offset + (k - match.start)), "exact": bool(ex),
+             "decimals": int(series.decimals[k])}
             for k, pv, ex in zip(sel.tolist(), pred.tolist(), exact.tolist(), strict=True)
         ]
+        stored = series.values[sel]
+        d_max = int(series.decimals[sel].max())
+        pairs = list(zip(pred.tolist(), stored.tolist(), strict=True))
+        if match.nice and np.ptp(series.decimals[sel]) > 0 and not all(round(pv, d_max) == xv for pv, xv in pairs):
+            # not fixed decimals (which would only drop trailing zeros): a fixed number of significant figures?
+            for n_sig in range(2, 9):
+                if all(float(f"{pv:.{n_sig}g}") == xv for pv, xv in pairs):
+                    match.sig_figs = n_sig
+                    break
         self.found.append(match)
 
     def merged(self) -> list[Match]:

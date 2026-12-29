@@ -27,6 +27,11 @@ def _fmt(v: float, dec: int) -> str:
     return f"{v:.{min(dec, 12)}f}" if dec < 13 else repr(v)
 
 
+def _value_rows(m: Match, limit: int = 60) -> list[list]:
+    """Stored values as stored; generator values with two more decimals, so the rounding can be checked by eye."""
+    return [[r["cell"], _fmt(r["stored"], r["decimals"]), _fmt(r["generated"], min(r["decimals"] + 2, 12)), r["draw"]] for r in m.rows[:limit]]
+
+
 def run(series: list[Series], index: StreamIndex | None, unreadable: list[str]) -> tuple[list[Finding], list[Coverage]]:
     label = "Numbers that reproduce a seeded random-number generator (NumPy, MATLAB, R, Python)"
     if index is None:
@@ -68,19 +73,24 @@ def run(series: list[Series], index: StreamIndex | None, unreadable: list[str]) 
             parts.append("Some values store many decimals but are whole multiples of a coarser step, as if rounded before a unit conversion; they were compared at that step.")
         if any(m.drift for m in runs):
             parts.append("In some runs the constant drifts slowly along the column, as when generated noise is added to a trend.")
+        if any(m.sig_figs for m in runs):
+            parts.append("The stored values are the generator values rounded to a fixed number of significant figures.")
         evidence = [
             table(
                 ["Location", "Formula", "Draws (from 0)", "Reproduced"],
                 [[_where(m), m.formula(), f"{m.draws[0]}-{m.draws[1]}", f"{m.n_match} of {m.n_span}"] for m in runs[:40]],
                 "Runs found" + (f" (first 40 of {len(runs)})" if len(runs) > 40 else ""),
             ),
-            table(
-                ["Cell", "Stored value", "Generator value", "Draw"],
-                [[r["cell"], _fmt(r["stored"], best.decimals), _fmt(r["generated"], best.decimals), r["draw"]] for r in best.rows[:60]],
-                f"Value by value: {_where(best)}" + (f" (first 60 of {len(best.rows)})" if len(best.rows) > 60 else ""),
-            ),
-            code(best.code(), "Regenerates the values above"),
         ]
+        shown = sorted(sorted(runs, key=lambda m: m.log10_p)[:3], key=lambda m: (m.series.file, m.offset))
+        for m in shown:
+            evidence += [
+                table(["Cell", "Stored value", "Generator value", "Draw"], _value_rows(m),
+                      f"Value by value: {_where(m)}" + (f" (first 60 of {len(m.rows)})" if len(m.rows) > 60 else "")),
+                code(m.code(), "Regenerates the values above"),
+            ]
+        if len(runs) > len(shown):
+            evidence.append({"type": "text", "text": f"Value tables are shown for the {len(shown)} strongest of {len(runs)} runs."})
         findings.append(
             Finding(
                 key=f"prng:{family}:{seed}",
@@ -101,7 +111,7 @@ def run(series: list[Series], index: StreamIndex | None, unreadable: list[str]) 
                         {"file": m.series.file, "sheet": m.series.sheet, "cells": m.cell_range, "header": m.series.header,
                          "formula": m.formula(), "draws": list(m.draws), "matched": m.n_match, "span": m.n_span,
                          "exact": m.n_exact, "log10_chance": round(m.log10_p, 1), "transform": m.transform,
-                         "accepted_jointly": m.joint, "hidden_step": m.hidden_step}
+                         "accepted_jointly": m.joint, "hidden_step": m.hidden_step, "sig_figs": m.sig_figs}
                         for m in runs
                     ],
                 },
