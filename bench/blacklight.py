@@ -89,11 +89,15 @@ def main() -> None:
     ap.add_argument("--max-mb", type=float, default=20.0)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--profile", default="standard")
+    ap.add_argument("--holdout", action="store_true", help="test the listed papers that are NOT in the sample: cases the matcher was never tuned on")
     args = ap.parse_args()
     papers, recipes = load_cases()
     is_table = lambda u: u.startswith(BUCKET) and Path(u).suffix.lower() in SPREADSHEET_SUFFIXES  # noqa: E731
-    usable = [p for p in papers if any(is_table(d[0]) for d in p["d"])]
+    first_formats = {".xlsx", ".xlsm", ".csv", ".tsv"}  # the formats read when the first sample was drawn; keeps that sample stable
+    usable = [p for p in papers if any(is_table(d[0]) and Path(d[0]).suffix.lower() in first_formats for d in p["d"])]
     sample = random.Random(args.seed).sample(usable, min(args.n, len(usable)))
+    if args.holdout:
+        sample = [p for p in papers if any(is_table(d[0]) for d in p["d"]) and p not in sample]
     index = StreamIndex(args.profile)
     print(f"{len(papers)} listed papers; {len(usable)} have xlsx/csv files in the PMC bucket; testing {len(sample)} with the {args.profile} index\n")
     rows = []
@@ -132,7 +136,7 @@ def main() -> None:
     agree = [r for r in hits if r["family_agrees"]]
     print(f"\nrecall: {len(hits)} of {len(tested)} papers with readable files ({100 * len(hits) / max(1, len(tested)):.0f}%); "
           f"generator family agrees with Blacklight in {len(agree)} of {len(hits)} found")
-    (DATA / f"results-{args.profile}.json").write_text(json.dumps(rows, indent=1))
+    (DATA / f"results-{args.profile}{'-holdout' if args.holdout else ''}.json").write_text(json.dumps(rows, indent=1))
 
 
 if __name__ == "__main__":

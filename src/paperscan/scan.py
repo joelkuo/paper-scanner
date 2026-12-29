@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from . import __version__
-from .checks import context, integrity_tool, prng_check, spreadsheet
+from .checks import context, group_stats, integrity_tool, prng_check, spreadsheet
 from .findings import Coverage, Finding, load_findings, save_json
 from .intake.pdf import PdfDoc, read_pdf
 from .intake.tables import SPREADSHEET_SUFFIXES, numeric_series, read_workbook
@@ -20,7 +20,6 @@ PLANNED = [
     ("stats.recompute", "Recomputed p-values, impossible means and percentages", "own check: milestone 2; paper-integrity covers part of it"),
     ("stats.digits", "Digit patterns and repeated numbers in tables and charts", "milestone 2"),
     ("figures.duplication", "Duplicated, overlapping or cloned image panels; spliced blots", "own check: milestone 3; paper-integrity covers part of it"),
-    ("rawdata.recompute", "Reported statistics recomputed from the raw data", "milestone 4"),
     ("references.status", "Cited papers that are retracted or do not exist", "milestone 1, next step"),
     ("field.biology_pharmacy", "Biology and pharmacy checks (reagent sequences, cell lines, band sizes, pharmacokinetics)", "milestone 5"),
 ]
@@ -158,7 +157,7 @@ def scan_paper(source: str | Path, out_root: str | Path = "runs", offline: bool 
     prng_findings, prng_cov = prng_check.run(series, index, [wb.path.name for wb in workbooks if wb.error])
     link_precision_breaks(prng_findings, sheet_findings)
     findings += prng_findings + sheet_findings
-    coverage += prng_cov + sheet_cov
+    coverage += prng_cov + sheet_cov + group_stats.run(workbooks, "\n".join(d.text for d in pdfs if not d.error), run_dir)
     if integrity:
         ext_findings, ext_cov = integrity_tool.run(files, run_dir)
     else:

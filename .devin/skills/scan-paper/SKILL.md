@@ -61,7 +61,17 @@ The argument is a paper folder (PDF plus any supplementary or raw-data files) or
      `_coverage_note` says what you read and looked at, and what you did not. It appears in the Coverage table,
      so be exact: a partial reading must be reported as partial.
 
-4. Read the paper yourself for what the program does not check yet (see the Coverage table):
+4. Compare the printed significance marks with the recomputed ones, if `runs/<paper-id>/stats/recomputed.md` exists.
+   The program recomputes the usual tests for every table of replicate values by group; it cannot read the marks
+   printed in the figures, so this comparison is yours.
+   - For each table that belongs to a figure panel, open the figure image and read the mark on every comparison.
+   - Use the column of the test the paper states (the file quotes the paper's statements at the top).
+   - Report every printed mark that is stronger than the recomputed one: `medium` if it crosses p = 0.05 or is two
+     levels off, `mild` if one level off. Name the panel, the two groups, the recomputed p and both marks.
+   - Tables marked as a guess (`one column per group`) count only if the columns are replicate groups shown in a figure.
+   - Say in `_coverage_note` which panels you compared.
+
+5. Read the paper yourself for what the program does not check yet (see the Coverage table):
    - claims in the abstract and conclusions against the tables and figures;
    - the same quantity reported differently in abstract, text, table, legend;
    - sample sizes that do not reconcile; statistics that cannot be right;
@@ -69,7 +79,7 @@ The argument is a paper folder (PDF plus any supplementary or raw-data files) or
    Look at the figure images in `runs/<paper-id>/figures/` with the read tool: repeated panels,
    cloned regions, splices, labels that do not match the legend.
 
-5. Write what you found to `runs/<paper-id>/agent_findings.json`, a list of objects like:
+6. Write what you found to `runs/<paper-id>/agent_findings.json`, a list of objects like:
 
    ```json
    [{"key": "agent:n-mismatch-table2", "check": "agent.claims", "category": "claims",
@@ -85,11 +95,11 @@ The argument is a paper folder (PDF plus any supplementary or raw-data files) or
    `severity` is `critical`, `medium` or `mild`; `confidence` is `high`, `medium` or `low`;
    `category` is one of: raw data, statistics, figures, claims, context, field-specific.
 
-6. Rebuild the report and check that it reads well:
+7. Rebuild the report and check that it reads well:
 
    ```
    uv run paperscan report "runs/<paper-id>"
    ```
 
-7. Tell the user: the overall result, each critical and medium finding in one or two sentences,
+8. Tell the user: the overall result, each critical and medium finding in one or two sentences,
    what could not be checked, and where the report is (`runs/<paper-id>/report.html`).

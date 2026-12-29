@@ -17,7 +17,7 @@ Run everything from the repository root with `uv` (Python 3.12, dependencies in 
 | Scan one paper folder or PDF | `uv run paperscan scan Test/Test1` (add `--offline` for no lookups, `--no-integrity` to skip paper-integrity) |
 | Scan every paper in a folder | `uv run paperscan batch "Test/Test2/Cell Press_20261228"` |
 | Rebuild a report after adding agent findings | `uv run paperscan report runs/<paper-id>` |
-| Recall benchmark on public cases | `uv run python bench/blacklight.py --n 40` |
+| Recall benchmark on public cases | `uv run python bench/blacklight.py --n 45` (the sample the matcher was tuned on); add `--holdout` for the untouched rest |
 
 Add dependencies with `uv add <name>`; `[tool.uv] exclude-newer` in `pyproject.toml` blocks very recent releases.
 
@@ -27,6 +27,8 @@ Add dependencies with `uv add <name>`; `[tool.uv] exclude-newer` in `pyproject.t
 - `src/paperscan/prng/`: random-number streams of NumPy, MATLAB, R and Python, the stream index and the matcher.
 - `src/paperscan/checks/`: one module per check family; each returns findings and coverage entries.
   `integrity_tool.py` runs paper-integrity as a separate program and converts its report.
+  `group_stats.py` recomputes group comparisons from raw data into `runs/<id>/stats/recomputed.md`; it raises no finding,
+  because the printed marks are in figure images: the reviewing agent compares them (step 4 of the skill).
 - `src/paperscan/findings.py`, `report.py`, `scan.py`, `cli.py`: finding format, report, orchestration, CLI.
 - `tests/`: every check has a planted-flaw test and a clean twin that must stay quiet.
 - `bench/`: recall benchmarks on public known cases; downloads go to `bench/data/` (ignored by git).
